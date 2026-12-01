@@ -1,0 +1,33 @@
+name: Sync upstream chasey
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: 25.12
+
+      - name: Merge upstream chasey 25.12
+        run: |
+          set -e
+          git config user.name "dsh-sync"
+          git config user.email "dsh-sync@local"
+          git remote add upstream https://github.com/chasey-dev/immortalwrt-mt798x-rebase.git
+          git fetch upstream 25.12
+          echo "=== before ==="
+          git log --oneline -3
+          echo "=== merging ==="
+          git merge --no-edit upstream/25.12 || { echo 'MERGE CONFLICT'; git status; exit 1; }
+          echo "=== after ==="
+          git log --oneline -5
+          git push origin HEAD:25.12
+          echo "PUSHED"
