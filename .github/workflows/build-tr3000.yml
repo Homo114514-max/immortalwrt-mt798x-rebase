@@ -1,4 +1,4 @@
-name: Build ImmortalWrt TR3000 (nft_queue)
+name: Build ImmortalWrt TR3000 (12-02 update)
 
 on:
   workflow_dispatch:
@@ -36,14 +36,42 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
+      - name: Update ksmbd-tools to 3.5.7
+        run: |
+          MF=package/feeds/packages/ksmbd-tools/Makefile
+          if [ -f "$MF" ]; then
+            sed -i 's/^PKG_VERSION:=3\.5\.6$/PKG_VERSION:=3.5.7/' "$MF"
+            sed -i 's/^PKG_HASH:=.*/PKG_HASH:=d8e532b2d032e3f447f3fd19e0f9ea0abeb355285f8d6871ce9036bc6393a5b2/' "$MF"
+            echo '=== ksmbd-tools version after patch ==='
+            grep -E '^(PKG_VERSION|PKG_HASH):=' "$MF"
+          else
+            echo "WARNING: $MF not found"
+            exit 1
+          fi
+
+      - name: Fix custom file permissions
+        run: |
+          if [ -d files ]; then
+            find files -type d -exec chmod 755 {} +
+            find files -type f -name '*.sh' -exec chmod 755 {} +
+            find files -type f -name '*.cgi' -exec chmod 755 {} +
+            chmod 755 files/etc/hotplug.d/block/* 2>/dev/null || true
+            chmod 600 files/etc/crontabs/root 2>/dev/null || true
+            echo '=== custom files ==='
+            find files -type f | sort
+          fi
+
       - name: Apply config and check symbols
         run: |
           cp seed.config .config
           make defconfig
           echo '=== 关键配置检查 ==='
-          grep -E 'CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_cudy_tr3000-v1-mtkuboot|CONFIG_PACKAGE_kmod-nft-queue|CONFIG_MTK_CONNINFRA_APSOC_MT7981|CONFIG_MTK_CHIP_MT7981|CONFIG_WARP_VERSION|CONFIG_MTK_FIRST_IF_EEPROM_FLASH|CONFIG_PACKAGE_kmod-mt_wifi|CONFIG_PACKAGE_kmod-warp' .config || true
+          grep -E 'CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_cudy_tr3000-v1-mtkuboot|CONFIG_PACKAGE_kmod-nft-queue|CONFIG_MTK_CONNINFRA_APSOC_MT7981|CONFIG_MTK_CHIP_MT7981|CONFIG_WARP_VERSION|CONFIG_MTK_FIRST_IF_EEPROM_FLASH|CONFIG_PACKAGE_kmod-mt_wifi|CONFIG_PACKAGE_kmod-warp|CONFIG_PACKAGE_kmod-fs-ksmbd|CONFIG_PACKAGE_ksmbd-server|CONFIG_PACKAGE_smartmontools|CONFIG_PACKAGE_hdparm|CONFIG_PACKAGE_usbutils' .config || true
           echo '=== 设备数量检查（应为 1） ==='
           grep -c '^CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_.*=y' .config || true
+          echo '=== 内核版本检查 ==='
+          grep 'LINUX_VERSION-6.12' target/linux/generic/kernel-6.12
+          grep 'LINUX_KERNEL_HASH-6.12' target/linux/generic/kernel-6.12
 
       - name: Download sources
         run: make -j$(nproc) download
@@ -57,11 +85,18 @@ jobs:
         if: always()
         run: ls -la bin/targets/mediatek/filogic/ || true
 
+      - name: Verify versions in manifest
+        if: success()
+        run: |
+          MAN=$(ls bin/targets/mediatek/filogic/*.manifest | head -1)
+          echo "manifest: $MAN"
+          grep -E 'ksmbd-server|kmod-fs-ksmbd|smartmontools|hdparm|usbutils' "$MAN" || true
+
       - name: Upload firmware artifacts
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: immortalwrt-tr3000-112m-nftqueue
+          name: immortalwrt-tr3000-112m-nftqueue-20261202
           path: |
             bin/targets/mediatek/filogic/*.bin
             bin/targets/mediatek/filogic/*.manifest
@@ -72,7 +107,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build-log
+          name: build-log-20261202
           path: |
             build.log
             .config
